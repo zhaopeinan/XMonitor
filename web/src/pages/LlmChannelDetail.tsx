@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -17,6 +17,9 @@ import type {
 } from '../types';
 import { errMsg, fmtDateTime, fmtLatency, fmtTps, normStatus, statusLabel } from '../utils';
 import { subscribeWs } from '../ws';
+
+const inputCls =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-200';
 
 function isOn(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 'true';
@@ -130,9 +133,9 @@ export default function LlmChannelDetail() {
   const [channel, setChannel] = useState<LlmChannel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tests, setTests] = useState<Record<number, { testing: boolean; result?: LlmTestResult }>>({});
-  const [renaming, setRenaming] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
-  const [renameBusy, setRenameBusy] = useState(false);
+  const [editingCreds, setEditingCreds] = useState(false);
+  const [credForm, setCredForm] = useState({ name: '', base_url: '', api_key: '' });
+  const [credBusy, setCredBusy] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [metricsRange, setMetricsRange] = useState<MetricsRange>('24h');
   const [metrics, setMetrics] = useState<ChannelMetricsPayload | null>(null);
@@ -241,33 +244,50 @@ export default function LlmChannelDetail() {
     }
   };
 
-  const startRename = () => {
+  const startEditCreds = () => {
     if (!channel) return;
-    setNameDraft(channel.name);
-    setRenaming(true);
+    setCredForm({
+      name: channel.name,
+      base_url: channel.base_url,
+      api_key: channel.api_key,
+    });
+    setEditingCreds(true);
   };
 
-  const saveRename = async () => {
+  const saveCreds = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (!channel) return;
-    const name = nameDraft.trim();
+    const name = credForm.name.trim();
+    const baseUrl = credForm.base_url.trim();
     if (!name) {
       setError('渠道名称不能为空');
       return;
     }
-    if (name === channel.name) {
-      setRenaming(false);
+    if (!baseUrl) {
+      setError('Base URL 不能为空');
       return;
     }
-    setRenameBusy(true);
+    const patch: { name?: string; base_url?: string; api_key?: string } = {};
+    if (name !== channel.name) patch.name = name;
+    if (baseUrl !== channel.base_url) patch.base_url = baseUrl;
+    // 留空或保持打码值表示不改 Key；后端也会跳过 **** 前缀
+    if (credForm.api_key && credForm.api_key !== channel.api_key && !credForm.api_key.startsWith('****')) {
+      patch.api_key = credForm.api_key;
+    }
+    if (Object.keys(patch).length === 0) {
+      setEditingCreds(false);
+      return;
+    }
+    setCredBusy(true);
     setError(null);
     try {
-      const updated = await api.updateLlmChannel(channel.id, { name });
+      const updated = await api.updateLlmChannel(channel.id, patch);
       setChannel(updated);
-      setRenaming(false);
-    } catch (e) {
-      setError(errMsg(e));
+      setEditingCreds(false);
+    } catch (err) {
+      setError(errMsg(err));
     } finally {
-      setRenameBusy(false);
+      setCredBusy(false);
     }
   };
 
@@ -296,46 +316,16 @@ export default function LlmChannelDetail() {
   return (
     <div>
       <PageHeader
-        title={
-          renaming ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <input
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-base font-semibold text-slate-900 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
-                value={nameDraft}
-                onChange={(e) => setNameDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void saveRename();
-                  if (e.key === 'Escape') setRenaming(false);
-                }}
-                autoFocus
-              />
-              <button
-                onClick={() => void saveRename()}
-                disabled={renameBusy}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
-              >
-                {renameBusy ? '保存中…' : '保存'}
-              </button>
-              <button
-                onClick={() => setRenaming(false)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
-              >
-                取消
-              </button>
-            </span>
-          ) : (
-            channel.name
-          )
-        }
+        title={channel.name}
         description={channel.base_url}
         actions={
           <div className="flex flex-wrap gap-2">
-            {canManage && !renaming && (
+            {canManage && !editingCreds && (
               <button
-                onClick={startRename}
+                onClick={startEditCreds}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
               >
-                重命名
+                编辑凭证
               </button>
             )}
             {canManage && (
@@ -362,6 +352,69 @@ export default function LlmChannelDetail() {
         <div className="mb-4">
           <ErrorBanner message={error} />
         </div>
+      )}
+
+      {editingCreds && canManage && (
+        <Card className="mb-5 p-5">
+          <form onSubmit={(e) => void saveCreds(e)} className="space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">编辑渠道凭证</h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Key 或 Base URL 变更后，后续巡检会使用新凭证；API Key 留空或保持打码值表示不修改。
+              </p>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">渠道名称</label>
+              <input
+                className={inputCls}
+                value={credForm.name}
+                onChange={(e) => setCredForm((f) => ({ ...f, name: e.target.value }))}
+                required
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Base URL</label>
+              <input
+                className={inputCls}
+                placeholder="https://api.example.com/v1"
+                value={credForm.base_url}
+                onChange={(e) => setCredForm((f) => ({ ...f, base_url: e.target.value }))}
+                required
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">API Key</label>
+              <input
+                className={inputCls}
+                type="password"
+                autoComplete="new-password"
+                placeholder="留空或保持打码值表示不修改"
+                value={credForm.api_key}
+                onChange={(e) => setCredForm((f) => ({ ...f, api_key: e.target.value }))}
+              />
+              {channel.api_key?.startsWith('****') && (
+                <p className="mt-1 text-xs text-slate-400">当前已保存密钥：{channel.api_key}</p>
+              )}
+            </div>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingCreds(false)}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={credBusy}
+                className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              >
+                {credBusy ? '保存中…' : '保存'}
+              </button>
+            </div>
+          </form>
+        </Card>
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">

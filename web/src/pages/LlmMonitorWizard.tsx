@@ -120,6 +120,17 @@ export default function LlmMonitorWizard() {
       if (mode === 'existing') {
         if (!existingId) throw new Error('请选择已有监控渠道');
         channelId = Number(existingId);
+        const existing = monitorChannels.find((c) => c.id === channelId);
+        if (!baseUrl.trim()) throw new Error('Base URL 必填');
+        // 挂到已有渠道时，若改了 URL / 填了新 Key，一并写回渠道凭证
+        const patch: { base_url?: string; api_key?: string } = {};
+        if (existing && baseUrl.trim() !== existing.base_url) patch.base_url = baseUrl.trim();
+        if (apiKey.trim() && !apiKey.startsWith('****') && apiKey !== existing?.api_key) {
+          patch.api_key = apiKey.trim();
+        }
+        if (Object.keys(patch).length > 0) {
+          await api.updateLlmChannel(channelId, patch);
+        }
       } else {
         if (!channelName.trim() || !baseUrl.trim()) throw new Error('渠道名称与 Base URL 必填');
         if (!apiKey.trim()) throw new Error('请填写 API Key');
@@ -252,8 +263,10 @@ export default function LlmMonitorWizard() {
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 required
-                disabled={mode === 'existing'}
               />
+              {mode === 'existing' && (
+                <p className="mt-1 text-xs text-slate-400">可修改；提交时会写回该渠道</p>
+              )}
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">API Key</label>
@@ -261,13 +274,17 @@ export default function LlmMonitorWizard() {
                 className={inputCls}
                 type="password"
                 autoComplete="new-password"
-                placeholder={mode === 'existing' ? '已保存；留空沿用渠道密钥' : 'sk-…'}
+                placeholder={mode === 'existing' ? '留空或保持打码值表示不修改' : 'sk-…'}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 required={mode === 'new'}
               />
-              {mode === 'existing' && apiKey.startsWith('****') && (
-                <p className="mt-1 text-xs text-slate-400">将使用该渠道已保存的密钥拉取；也可重新填入新 Key</p>
+              {mode === 'existing' && (
+                <p className="mt-1 text-xs text-slate-400">
+                  {apiKey.startsWith('****')
+                    ? '将使用该渠道已保存的密钥拉取；填入新 Key 并提交后会更新渠道凭证'
+                    : '提交时会把新 Key 写回该渠道'}
+                </p>
               )}
             </div>
           </div>
