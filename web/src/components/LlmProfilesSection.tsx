@@ -200,6 +200,7 @@ export default function LlmProfilesSection() {
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">Base URL</label>
             <input className={inputCls} value={form.base_url} onChange={set('base_url')} required />
+            <p className="mt-1 text-xs text-slate-400">OpenAI 兼容接口一般以 /v1 结尾，例如 https://zxzs.bjtu.edu.cn/v1</p>
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">API Key</label>

@@ -2,7 +2,7 @@ import type { Browser, Page } from 'puppeteer-core';
 import { db } from './db';
 import { lenientFetch, isBrowserNetworkError } from './http';
 import { getBrowser, openMonitorPage } from './obscura';
-import { createLLMClient, extractJsonArrayVerbose, getActiveProfile, llmTimeoutMs } from './llm';
+import { completionText, createLLMClient, extractJsonArrayVerbose, getActiveProfile, llmTimeoutMs } from './llm';
 import { detectLoginPage, performSsoLogin, ssoConfigured, waitForRedirectSettle } from './sso';
 import { injectTokenCookie } from './auth';
 import { getSetting } from './settings';
@@ -418,7 +418,7 @@ async function runAnalysis(systemId: number, job: AnalysisJob): Promise<void> {
     }
     if (!completion) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     const llmLatency = Date.now() - llmStart;
-    const content = completion.choices[0]?.message?.content ?? '';
+    const content = completionText(completion);
 
     phase = 'parse';
     const { items: rawItems, repaired } = extractJsonArrayVerbose(content);

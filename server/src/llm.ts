@@ -12,13 +12,34 @@ export interface LLMProfileLike {
   multimodal: number;
 }
 
+/**
+ * OpenAI 兼容网关的 Base URL 通常以 /v1 结尾。
+ * 只填了站点根（如 https://zxzs.bjtu.edu.cn）时，SDK 会打到 /chat/completions，
+ * 网关常回首页 HTML，后续读 choices[0] 就会炸。
+ */
+export function normalizeOpenAiBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    if (!u.pathname || u.pathname === '/') {
+      u.pathname = '/v1';
+      return u.toString().replace(/\/+$/, '');
+    }
+  } catch {
+    // 非法 URL 原样返回，交给后续请求报错
+  }
+  return trimmed;
+}
+
 /** 当前用于 AI 分析的激活档案（与监控渠道完全独立） */
 export function getActiveProfile(): LLMProfileLike | null {
-  return (
+  const row =
     (db.prepare('SELECT id, name, base_url, api_key, model, multimodal FROM llm_profiles WHERE is_active = 1 ORDER BY id LIMIT 1').get() as
       | LLMProfileLike
-      | undefined) ?? null
-  );
+      | undefined) ?? null;
+  if (!row) return null;
+  return { ...row, base_url: normalizeOpenAiBaseUrl(row.base_url) };
 }
 
 /** LLM 请求超时（毫秒），来自设置 llm_timeout_sec（秒），默认 3600，限制在 5s ~ 4h */
@@ -32,11 +53,54 @@ export function createLLMClient(profile: LLMProfileLike, timeoutMs?: number): Op
   // 超时可配置（默认 3600s）；不再自动重试，避免长超时下等待时间翻倍，
   // 需要降级重试的场景由调用方显式处理
   return new OpenAI({
-    baseURL: profile.base_url,
+    baseURL: normalizeOpenAiBaseUrl(profile.base_url),
     apiKey: profile.api_key,
     timeout: timeoutMs ?? llmTimeoutMs(),
     maxRetries: 0,
   });
+}
+
+function messageText(message: unknown): string {
+  if (!message || typeof message !== 'object') return '';
+  const m = message as Record<string, unknown>;
+  const chunks: string[] = [];
+  const content = m.content;
+  if (typeof content === 'string' && content.trim()) chunks.push(content);
+  else if (Array.isArray(content)) {
+    for (const part of content) {
+      if (typeof part === 'string' && part.trim()) chunks.push(part);
+      else if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
+        const t = (part as { text: string }).text;
+        if (t.trim()) chunks.push(t);
+      }
+    }
+  }
+  if (chunks.length === 0) {
+    for (const key of ['reasoning', 'reasoning_content', 'refusal']) {
+      const v = m[key];
+      if (typeof v === 'string' && v.trim()) chunks.push(v);
+    }
+  }
+  return chunks.join('\n').trim();
+}
+
+/** 从 chat completion 取出助手文本；响应不是 JSON 对象时给出可读错误 */
+export function completionText(completion: unknown): string {
+  if (typeof completion === 'string') {
+    const preview = completion.replace(/\s+/g, ' ').trim().slice(0, 80);
+    throw new Error(
+      `大模型返回的不是 JSON（像是网页 HTML）。请确认 Base URL 以 /v1 结尾。响应开头：${preview || '空'}`,
+    );
+  }
+  if (!completion || typeof completion !== 'object') {
+    throw new Error('大模型返回为空或格式无法识别');
+  }
+  const choices = (completion as { choices?: unknown }).choices;
+  if (!Array.isArray(choices) || choices.length === 0) {
+    throw new Error('大模型返回缺少 choices，请检查 Base URL、模型名与 API Key');
+  }
+  const text = messageText((choices[0] as { message?: unknown } | undefined)?.message);
+  return text;
 }
 
 /** 从模型输出中容错提取 JSON 数组，并报告是否走了降级修复路径 */
@@ -79,11 +143,12 @@ export async function testProfile(profile: LLMProfileLike): Promise<{ ok: boolea
   const start = Date.now();
   try {
     const client = createLLMClient(profile);
-    await client.chat.completions.create({
+    const completion = await client.chat.completions.create({
       model: profile.model,
       messages: [{ role: 'user', content: 'ping' }],
       max_tokens: 5,
     });
+    completionText(completion);
     return { ok: true, latency_ms: Date.now() - start };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

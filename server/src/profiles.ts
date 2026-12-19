@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from './db';
 import { getSetting, maskApiKey } from './settings';
-import { testProfile } from './llm';
+import { normalizeOpenAiBaseUrl, testProfile } from './llm';
 import { requirePermission } from './users';
 
 export interface LLMProfileRow {
@@ -65,7 +65,21 @@ function migrateLLMProfiles(): void {
   console.log('[llm-profiles] 已从旧 settings 迁移出激活档案「默认」');
 }
 
+/** 把只填了站点根的 Base URL 补成 /v1，避免分析请求打到首页 HTML */
+function normalizeStoredProfileBaseUrls(): void {
+  const rows = db.prepare('SELECT id, name, base_url FROM llm_profiles').all() as { id: number; name: string; base_url: string }[];
+  const update = db.prepare('UPDATE llm_profiles SET base_url = ? WHERE id = ?');
+  for (const row of rows) {
+    const next = normalizeOpenAiBaseUrl(row.base_url);
+    if (next && next !== row.base_url) {
+      update.run(next, row.id);
+      console.log(`[llm-profiles] 已补全档案「${row.name}」Base URL：${row.base_url} → ${next}`);
+    }
+  }
+}
+
 migrateLLMProfiles();
+normalizeStoredProfileBaseUrls();
 
 export const llmProfilesRouter = Router();
 
@@ -77,7 +91,7 @@ llmProfilesRouter.get('/llm-profiles', (_req, res) => {
 llmProfilesRouter.post('/llm-profiles', requirePermission('settings.manage'), (req, res) => {
   const b = req.body ?? {};
   const name = typeof b.name === 'string' ? b.name.trim() : '';
-  const baseUrl = typeof b.base_url === 'string' ? b.base_url.trim() : '';
+  const baseUrl = typeof b.base_url === 'string' ? normalizeOpenAiBaseUrl(b.base_url) : '';
   const model = typeof b.model === 'string' ? b.model.trim() : '';
   if (!name || !baseUrl || !model) return res.status(400).json({ error: 'name、base_url、model 必填' });
   const apiKey = typeof b.api_key === 'string' ? b.api_key : '';
@@ -104,7 +118,7 @@ llmProfilesRouter.patch('/llm-profiles/:id', requirePermission('settings.manage'
   }
   if (typeof b.base_url === 'string' && b.base_url.trim()) {
     sets.push('base_url = ?');
-    values.push(b.base_url.trim());
+    values.push(normalizeOpenAiBaseUrl(b.base_url));
   }
   if (typeof b.model === 'string' && b.model.trim()) {
     sets.push('model = ?');

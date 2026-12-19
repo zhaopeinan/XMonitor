@@ -2,7 +2,7 @@ import type { Browser, Page } from 'puppeteer-core';
 import { sm2 } from 'sm-crypto';
 import { db } from './db';
 import { lenientRequest, type LenientResponse } from './http';
-import { getActiveProfile, createLLMClient } from './llm';
+import { getActiveProfile, createLLMClient, completionText } from './llm';
 import { openMonitorPage } from './obscura';
 import { getSetting } from './settings';
 import type { SystemRow } from './types';
@@ -113,9 +113,15 @@ export async function solveCaptcha(imageBase64: string): Promise<string> {
         ],
       },
     ],
+    ...({
+      thinking: { type: 'disabled' },
+      enable_thinking: false,
+      chat_template_kwargs: { enable_thinking: false },
+    } as Record<string, unknown>),
   } as never);
-  const text = completion.choices[0]?.message?.content ?? '';
-  return text.trim().replace(/\s+/g, '');
+  const text = completionText(completion);
+  const compact = text.trim().split(/\n/).filter(Boolean).pop() ?? text;
+  return compact.trim().replace(/\s+/g, '');
 }
 
 /** 截验证码区域：元素截图 → boundingBox clip → 同会话 fetch img.src 转 base64 */
