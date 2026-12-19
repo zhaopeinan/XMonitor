@@ -1,6 +1,6 @@
 import { db } from './db';
 import { lenientFetch, isBrowserNetworkError } from './http';
-import { getBrowser } from './obscura';
+import { getBrowser, openMonitorPage } from './obscura';
 import { detectLoginPage, performSsoLogin, renewSystemToken, ssoConfigured, waitForRedirectSettle } from './sso';
 import { getSystemToken, injectTokenCookie, tokenAuthHeaders } from './auth';
 import { getSetting } from './settings';
@@ -80,7 +80,7 @@ async function ssoLoginIfNeeded(
 async function checkPageMonitor(m: MonitorRow, expected: MonitorExpected | null): Promise<CheckResult> {
   const start = Date.now();
   const browser = await getBrowser();
-  const page = await browser.newPage();
+  const page = await openMonitorPage(browser);
   try {
     const token = getSystemToken(m.system_id);
     if (token) await injectTokenCookie(page, m.url, token);
@@ -175,7 +175,7 @@ async function checkApiBrowser(m: MonitorRow): Promise<CheckResult> {
   const system = db.prepare('SELECT * FROM systems WHERE id = ?').get(m.system_id) as SystemRow | undefined;
   if (!system) return { ok: false, status_code: null, latency_ms: 0, error: '系统不存在' };
   const browser = await getBrowser();
-  const page = await browser.newPage();
+  const page = await openMonitorPage(browser);
   try {
     const token = getSystemToken(m.system_id);
     if (token) await injectTokenCookie(page, system.base_url, token);

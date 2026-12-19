@@ -69,9 +69,9 @@ npm run dev
 Page checks need Chromium or Chrome listening for DevTools on port 9222. API checks and model probes do not. The Docker image starts that browser for you. Locally:
 
 ```bash
-# macOS (--no-proxy-server: campus sites go direct, ignore system Clash)
+# macOS (--no-proxy-server: campus sites go direct; --ignore-certificate-errors: campus hosts often omit intermediate certs)
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-  --headless=new --disable-gpu --no-proxy-server \
+  --headless=new --disable-gpu --no-proxy-server --ignore-certificate-errors \
   --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port=9222 \
   about:blank
@@ -79,7 +79,7 @@ Page checks need Chromium or Chrome listening for DevTools on port 9222. API che
 
 ```bash
 # Linux
-chromium --headless=new --disable-gpu --no-proxy-server \
+chromium --headless=new --disable-gpu --no-proxy-server --ignore-certificate-errors \
   --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port=9222 \
   about:blank

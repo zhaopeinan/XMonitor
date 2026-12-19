@@ -22,6 +22,7 @@ if [ -n "$CHROME_BIN" ]; then
     --disable-dev-shm-usage \
     --disable-software-rasterizer \
     --no-proxy-server \
+    --ignore-certificate-errors \
     --remote-debugging-address=127.0.0.1 \
     --remote-debugging-port=9222 \
     about:blank >/tmp/chromium-cdp.log 2>&1 &

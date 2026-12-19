@@ -1,4 +1,4 @@
-import puppeteer, { type Browser } from 'puppeteer-core';
+import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { getSetting } from './settings';
 
 let browser: Browser | null = null;
@@ -38,6 +38,23 @@ export async function getBrowser(): Promise<Browser> {
     }
   })();
   return connecting;
+}
+
+/**
+ * 打开探测页。校内站点常因漏发中间证书报 ERR_CERT_AUTHORITY_INVALID；
+ * CDP 能关掉校验时优先走这条，否则依赖 Chromium 启动参数 --ignore-certificate-errors。
+ */
+export async function openMonitorPage(browser?: Browser): Promise<Page> {
+  const b = browser ?? (await getBrowser());
+  const page = await b.newPage();
+  try {
+    const client = await page.createCDPSession();
+    await client.send('Security.enable').catch(() => undefined);
+    await client.send('Security.setIgnoreCertificateErrors', { ignore: true });
+  } catch {
+    // 部分 Chromium 已去掉该 CDP，依赖启动参数
+  }
+  return page;
 }
 
 export async function checkObscuraHealth(): Promise<{ ok: boolean; version?: string; error?: string }> {

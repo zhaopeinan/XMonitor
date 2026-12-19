@@ -69,9 +69,9 @@ npm run dev
 页面探测需要本机有一个开着远程调试端口 9222 的 Chromium 或 Chrome。接口探测和模型探测不依赖它。Docker 镜像会自己启动浏览器。本机可以这样开：
 
 ```bash
-# macOS（--no-proxy-server：校内站点直连，不跟系统 Clash）
+# macOS（--no-proxy-server：校内站点直连，不跟系统 Clash；--ignore-certificate-errors：校内站漏发中间证书时仍能打开）
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-  --headless=new --disable-gpu --no-proxy-server \
+  --headless=new --disable-gpu --no-proxy-server --ignore-certificate-errors \
   --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port=9222 \
   about:blank
@@ -79,7 +79,7 @@ npm run dev
 
 ```bash
 # Linux
-chromium --headless=new --disable-gpu --no-proxy-server \
+chromium --headless=new --disable-gpu --no-proxy-server --ignore-certificate-errors \
   --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port=9222 \
   about:blank

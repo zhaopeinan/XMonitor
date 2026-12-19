@@ -107,7 +107,8 @@ export function lenientRequest(url: string, init: LenientRequestInit = {}): Prom
     }
 
     const sock = isTls
-      ? tls.connect({ host: u.hostname, port, servername: u.hostname })
+      ? // 校内站点常漏发中间证书，严格校验证会整站抓不到；证书链问题由台账 HTTPS 探测单独记录
+        tls.connect({ host: u.hostname, port, servername: u.hostname, rejectUnauthorized: false })
       : net.connect({ host: u.hostname, port });
 
     let settled = false;

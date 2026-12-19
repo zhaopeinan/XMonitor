@@ -3,6 +3,7 @@ import { sm2 } from 'sm-crypto';
 import { db } from './db';
 import { lenientRequest, type LenientResponse } from './http';
 import { getActiveProfile, createLLMClient } from './llm';
+import { openMonitorPage } from './obscura';
 import { getSetting } from './settings';
 import type { SystemRow } from './types';
 
@@ -911,7 +912,7 @@ export async function ensureSession(
   emit: SsoEmit = noopEmit,
   opts: { force?: boolean; timeoutMs?: number; username?: string; password?: string } = {},
 ): Promise<EnsureSessionResult> {
-  const page = await browser.newPage();
+  const page = await openMonitorPage(browser);
   await page.goto(url, { timeout: opts.timeoutMs ?? 30_000, waitUntil: 'domcontentloaded' });
   await waitForRedirectSettle(page);
   const isLogin = await detectLoginPage(page.url(), page);

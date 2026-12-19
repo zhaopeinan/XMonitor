@@ -1,7 +1,7 @@
 import type { Browser, Page } from 'puppeteer-core';
 import { db } from './db';
 import { lenientFetch, isBrowserNetworkError } from './http';
-import { getBrowser } from './obscura';
+import { getBrowser, openMonitorPage } from './obscura';
 import { createLLMClient, extractJsonArrayVerbose, getActiveProfile, llmTimeoutMs } from './llm';
 import { detectLoginPage, performSsoLogin, ssoConfigured, waitForRedirectSettle } from './sso';
 import { injectTokenCookie } from './auth';
@@ -227,7 +227,7 @@ async function runAnalysis(systemId: number, job: AnalysisJob): Promise<void> {
 
     // ---- 主页 ----
     phase = 'navigate';
-    const mainPage = await browser.newPage();
+    const mainPage = await openMonitorPage(browser);
     let main: PageSnapshot;
     let screenshotBase64: string | null = null;
     let browserBroken = false;
@@ -304,7 +304,7 @@ async function runAnalysis(systemId: number, job: AnalysisJob): Promise<void> {
     for (let i = 0; i < total; i++) {
       const link = sameDomainLinks[i];
       // 浏览器已判定不可用时，子页面同样走宽松 HTTP 抓取
-      const p = browserBroken ? null : await browser.newPage();
+      const p = browserBroken ? null : await openMonitorPage(browser);
       try {
         const snap = p ? await collectPage(p, link, false, 10_000) : await collectViaHttp(link, false, 10_000);
         subPages.push(snap);
